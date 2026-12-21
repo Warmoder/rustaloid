@@ -670,9 +670,11 @@ export function App() {
       {/* Top Header */}
       <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white/80 px-5 py-2.5 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/70">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-violet-600 text-white shadow-lg shadow-cyan-500/20">
-            <AudioWaveform className="h-5 w-5" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Rustaloid"
+            className="h-9 w-9 rounded-xl object-cover shadow-lg shadow-cyan-500/20 ring-1 ring-white/10"
+          />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-bold tracking-tight">Rustaloid</h1>

@@ -1,6 +1,12 @@
-# Rustaloid
+<p align="center">
+  <img src="assets/logo.png" alt="Rustaloid Logo" width="128" height="128" />
+</p>
 
-High-performance, low-latency **real-time AI Voice Changer (RVC v1/v2)** built with **Rust**, **ONNX Runtime (`ort`)**, and **Tauri v2**.
+<h1 align="center">Rustaloid</h1>
+
+<p align="center">
+  High-performance, low-latency <strong>real-time AI Voice Changer (RVC v1/v2)</strong> built with <strong>Rust</strong>, <strong>ONNX Runtime (<code>ort</code>)</strong>, and <strong>Tauri v2</strong>.
+</p>
 
 Designed as a fast, lightweight, cross-platform alternative to Python-based voice changers — with zero Python/PyTorch overhead in the real-time audio loop.
 
