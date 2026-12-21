@@ -1,8 +1,10 @@
+use crate::config::app_data_root;
 use serde::{Deserialize, Serialize};
+use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -24,13 +26,18 @@ pub struct ConversionResultMeta {
     pub fp16: bool,
 }
 
-fn find_converter_dir() -> Result<PathBuf, String> {
-    // 1. Check current working dir (dev mode: src-tauri or project root)
+fn find_bundled_converter_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    // 1. Tauri bundled resources dir (installed .msi / .AppImage)
+    if let Ok(res_dir) = app.path().resource_dir() {
+        let bundled = res_dir.join("converter");
+        if bundled.join("export_rvc.py").exists() {
+            return Ok(bundled);
+        }
+    }
+
+    // 2. Current working dir (dev mode: src-tauri or project root)
     if let Ok(cwd) = std::env::current_dir() {
-        let candidates = [
-            cwd.join("converter"),
-            cwd.join("..").join("converter"),
-        ];
+        let candidates = [cwd.join("converter"), cwd.join("..").join("converter")];
         for c in candidates {
             if c.join("export_rvc.py").exists() {
                 return Ok(c);
@@ -38,7 +45,7 @@ fn find_converter_dir() -> Result<PathBuf, String> {
         }
     }
 
-    // 2. Check next to executable (release bundle)
+    // 3. Next to executable
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let candidates = [
@@ -55,7 +62,7 @@ fn find_converter_dir() -> Result<PathBuf, String> {
         }
     }
 
-    // 3. Compile-time manifest dir fallback (dev convenience)
+    // 4. Compile-time manifest dir fallback (dev convenience)
     let manifest_converter = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("converter");
@@ -66,6 +73,29 @@ fn find_converter_dir() -> Result<PathBuf, String> {
     Err("Could not locate Rustaloid converter/export_rvc.py directory.".to_string())
 }
 
+/// Ensures converter scripts live in a writable directory (in installed `.msi` / `.AppImage`,
+/// `Program Files` or AppImage mount is read-only, so we mirror the scripts into `%APPDATA%/Rustaloid/converter`).
+fn prepare_writable_converter_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let src_dir = find_bundled_converter_dir(app)?;
+
+    // If `.venv` already exists in dev workspace, use it directly
+    if src_dir.join(".venv").exists() {
+        return Ok(src_dir);
+    }
+
+    let writable = app_data_root().join("converter");
+    fs::create_dir_all(&writable).map_err(|e| format!("Failed to create converter dir: {e}"))?;
+
+    for fname in ["export_rvc.py", "pyproject.toml", "uv.lock"] {
+        let s = src_dir.join(fname);
+        if s.exists() {
+            let d = writable.join(fname);
+            let _ = fs::copy(&s, &d);
+        }
+    }
+    Ok(writable)
+}
+
 pub fn run_pth_conversion(
     app: &AppHandle,
     profile_id: &str,
@@ -73,7 +103,7 @@ pub fn run_pth_conversion(
     output_onnx: &Path,
     fp16: bool,
 ) -> Result<ConversionResultMeta, String> {
-    let converter_dir = find_converter_dir()?;
+    let converter_dir = prepare_writable_converter_dir(app)?;
     let script_path = converter_dir.join("export_rvc.py");
 
     let _ = app.emit(

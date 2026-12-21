@@ -92,7 +92,15 @@ jobs:
           assetNamePattern: "[name]_[version]_${{ matrix.name }}[ext]"
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Rustaloid {0}', github.ref_name) || '' }}
-          releaseBody: "Automated multi-GPU release builds for Windows (DirectML / CUDA) and Linux (CUDA / AMD ROCm MIGraphX / Intel OpenVINO)."
+          releaseBody: |
+            ## Which file should I download?
+            - **Windows (AMD Radeon / Intel Arc / Universal NVIDIA):** `Rustaloid_*_windows-x64-directml.msi`
+            - **Windows (NVIDIA RTX — Native CUDA + DirectML fallback):** `Rustaloid_*_windows-x64-cuda-directml.msi`
+            - **Linux (NVIDIA CUDA):** `Rustaloid_*_linux-x64-cuda.AppImage`
+            - **Linux (AMD Radeon ROCm / MIGraphX):** `Rustaloid_*_linux-x64-amd-migraphx.AppImage`
+            - **Linux (Intel Arc / Xe OpenVINO):** `Rustaloid_*_linux-x64-openvino.AppImage`
+
+            *(Note: Built-in `.pth → .onnx` conversion uses `uv` if installed; `.onnx` models work out of the box with zero extra dependencies!)*
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: false
