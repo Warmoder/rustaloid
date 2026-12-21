@@ -8,6 +8,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   build:
     strategy:
@@ -75,8 +82,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.features != '' && format('-- --features {0}', matrix.features) || '' }}
-          tagName: ${{ github.ref_name }}
-          releaseName: "Rustaloid ${{ github.ref_name }}"
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Rustaloid {0}', github.ref_name) || '' }}
           releaseBody: "Automated multi-GPU release builds for Windows (DirectML / CUDA) and Linux (CUDA / ROCm / OpenVINO)."
           releaseDraft: true
           prerelease: false
