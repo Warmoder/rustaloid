@@ -1,0 +1,19 @@
+[project]
+name = "rustaloid-converter"
+version = "0.1.0"
+description = "Isolated RVC v1/v2 .pth to .onnx converter for Rustaloid"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "torch>=2.4.0,<2.7.0",
+    "numpy>=1.26.0,<2.3.0",
+    "onnx>=1.16.0",
+    "onnxconverter-common>=1.14.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }

@@ -1,0 +1,47 @@
+[package]
+name = "rustaloid"
+version = "0.1.0"
+description = "High-performance real-time AI voice changer built with Rust"
+authors = ["Rustaloid"]
+edition = "2021"
+
+[lib]
+name = "rustaloid_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+default = []
+cuda = ["ort/cuda"]
+rocm = ["ort/rocm"]
+openvino = ["ort/openvino"]
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.15"
+rtrb = "0.3"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+dirs = "5"
+anyhow = "1"
+ndarray = "0.17"
+ureq = "2"
+half = "2.1"
+rustfft = "6"
+nnnoiseless = "0.5.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { version = "2.0.0-rc.15", features = ["directml", "half"] }
+windows = { version = "0.62.2", features = ["Win32_Graphics_Dxgi"] }
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+ort = { version = "2.0.0-rc.15", features = ["half"] }
+
+[profile.dev]
+opt-level = 2
+
