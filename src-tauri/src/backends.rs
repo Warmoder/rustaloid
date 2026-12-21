@@ -235,7 +235,7 @@ pub fn inspect_backends() -> SystemBackendReport {
     let is_linux = cfg!(target_os = "linux");
 
     let cuda_compiled = cfg!(feature = "cuda");
-    let rocm_compiled = cfg!(feature = "rocm");
+    let rocm_compiled = cfg!(feature = "migraphx") || cfg!(feature = "rocm");
     let openvino_compiled = cfg!(feature = "openvino");
 
     let dml_available = is_windows;

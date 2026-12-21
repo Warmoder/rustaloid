@@ -28,13 +28,13 @@ jobs:
             os: windows-latest
             features: "cuda"
           - name: linux-x64-cuda
-            os: ubuntu-22.04
+            os: ubuntu-24.04
             features: "cuda"
-          - name: linux-x64-rocm
-            os: ubuntu-22.04
-            features: "rocm"
+          - name: linux-x64-amd-migraphx
+            os: ubuntu-24.04
+            features: "migraphx"
           - name: linux-x64-openvino
-            os: ubuntu-22.04
+            os: ubuntu-24.04
             features: "openvino"
 
     runs-on: ${{ matrix.os }}
@@ -91,7 +91,7 @@ jobs:
           args: ${{ matrix.features != '' && format('-- --features {0}', matrix.features) || '' }}
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/') && format('Rustaloid {0}', github.ref_name) || '' }}
-          releaseBody: "Automated multi-GPU release builds for Windows (DirectML / CUDA) and Linux (CUDA / ROCm / OpenVINO)."
+          releaseBody: "Automated multi-GPU release builds for Windows (DirectML / CUDA) and Linux (CUDA / AMD ROCm MIGraphX / Intel OpenVINO)."
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: false

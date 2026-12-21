@@ -16,7 +16,9 @@ tauri-build = { version = "2", features = [] }
 default = []
 cuda = ["ort/cuda"]
 rocm = ["ort/rocm"]
+migraphx = ["ort/migraphx"]
 openvino = ["ort/openvino"]
+webgpu = ["ort/webgpu"]
 
 [dependencies]
 tauri = { version = "2", features = [] }

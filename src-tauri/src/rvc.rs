@@ -202,7 +202,30 @@ fn try_build_gpu_ep(
             }
             Ok(None)
         }
-        "rocm" => {
+        "rocm" | "migraphx" => {
+            #[cfg(feature = "migraphx")]
+            {
+                let res = (|| -> ort::Result<Session> {
+                    let mut builder = Session::builder(env)?;
+                    for &(dim_name, dim_val) in dim_overrides {
+                        builder = builder.with_dimension_override(dim_name, dim_val)?;
+                    }
+                    builder = builder.with_optimization_level(GraphOptimizationLevel::Level3)?;
+                    let mut mgx = ort::ep::MIGraphX::default();
+                    if let Some(id) = gpu_device_id {
+                        mgx = mgx.with_device_id(id);
+                    }
+                    builder =
+                        builder.with_execution_providers([mgx.build().error_on_failure()])?;
+                    builder.commit_from_file(model_path)
+                })();
+                match res {
+                    Ok(s) => return Ok(Some((s, format!("rocm-migraphx{tag_suffix}")))),
+                    Err(e) => {
+                        eprintln!("MIGraphX EP init failed for {}: {e}", model_path.display())
+                    }
+                }
+            }
             #[cfg(feature = "rocm")]
             {
                 let res = (|| -> ort::Result<Session> {
@@ -293,6 +316,26 @@ fn try_build_gpu_ep(
             }
             Ok(None)
         }
+        "webgpu" => {
+            #[cfg(feature = "webgpu")]
+            {
+                let res = (|| -> ort::Result<Session> {
+                    let mut builder = Session::builder(env)?;
+                    for &(dim_name, dim_val) in dim_overrides {
+                        builder = builder.with_dimension_override(dim_name, dim_val)?;
+                    }
+                    builder = builder.with_optimization_level(GraphOptimizationLevel::Level3)?;
+                    let wgpu = ort::ep::WebGPU::default().build().error_on_failure();
+                    builder = builder.with_execution_providers([wgpu])?;
+                    builder.commit_from_file(model_path)
+                })();
+                match res {
+                    Ok(s) => return Ok(Some((s, format!("webgpu{tag_suffix}")))),
+                    Err(e) => eprintln!("WebGPU EP init failed for {}: {e}", model_path.display()),
+                }
+            }
+            Ok(None)
+        }
         _ => Ok(None),
     }
 }
@@ -309,7 +352,7 @@ pub fn build_session_with_fallback(
     }
 
     // Build ordered candidate chain: requested backend first, then all other available GPU EPs
-    let default_order = ["cuda", "rocm", "directml", "openvino"];
+    let default_order = ["cuda", "migraphx", "rocm", "directml", "openvino", "webgpu"];
     let mut chain: Vec<&str> = Vec::with_capacity(4);
     if preferred_backend != "auto" {
         chain.push(preferred_backend);
