@@ -6,10 +6,9 @@ import {
   FolderOpen,
   Gauge,
   Globe,
-  Moon,
+  Palette,
   RotateCcw,
   Sparkles,
-  Sun,
   X,
   CheckCircle2,
   AlertCircle,
@@ -18,8 +17,53 @@ import {
   AppConfig,
   BackendBenchmarkResult,
   SystemBackendReport,
+  ThemeId,
 } from "../types";
 import { LANGUAGE_OPTIONS, TranslationKey } from "../i18n";
+
+export const THEME_PRESETS: {
+  id: ThemeId;
+  labelKey: TranslationKey;
+  badge: string;
+  swatches: [string, string];
+}[] = [
+  {
+    id: "dark",
+    labelKey: "darkTheme",
+    badge: "DARK",
+    swatches: ["#0f172a", "#06b6d4"],
+  },
+  {
+    id: "light",
+    labelKey: "lightTheme",
+    badge: "LIGHT",
+    swatches: ["#f8fafc", "#0ea5e9"],
+  },
+  {
+    id: "miku",
+    labelKey: "mikuTheme",
+    badge: "01",
+    swatches: ["#39c5bb", "#ff4081"],
+  },
+  {
+    id: "teto",
+    labelKey: "tetoTheme",
+    badge: "0401",
+    swatches: ["#ff2e5b", "#f59e0b"],
+  },
+  {
+    id: "aero",
+    labelKey: "aeroTheme",
+    badge: "AERO",
+    swatches: ["#38bdf8", "#34d399"],
+  },
+  {
+    id: "win95",
+    labelKey: "win95Theme",
+    badge: "95",
+    swatches: ["#008080", "#000080"],
+  },
+];
 
 interface SettingsModalProps {
   open: boolean;
@@ -89,7 +133,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="th-card w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -97,7 +141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </h2>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+            className="th-btn-surface rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -107,64 +151,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="max-h-[75vh] space-y-6 overflow-y-auto p-6">
           {/* Appearance & Language */}
           <section className="space-y-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               {t("appearance")}
             </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="space-y-4">
+              <div className="th-subcard rounded-xl border border-slate-200 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+                <div className="mb-2.5 flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                  <Palette className="h-4 w-4 text-cyan-500" />
+                  {t("theme")}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {THEME_PRESETS.map((th) => {
+                    const active = config.theme === th.id;
+                    return (
+                      <button
+                        key={th.id}
+                        onClick={() => onUpdateConfig({ theme: th.id })}
+                        className={`flex items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
+                          active
+                            ? "th-btn-primary shadow-sm"
+                            : "th-btn-surface bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span
+                            className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-black/20"
+                            style={{
+                              background: `linear-gradient(135deg, ${th.swatches[0]} 50%, ${th.swatches[1]} 50%)`,
+                            }}
+                          />
+                          <span className="truncate">{t(th.labelKey)}</span>
+                        </span>
+                        <span className="ml-1 font-mono text-[10px] opacity-75">
+                          {th.badge}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="th-subcard rounded-xl border border-slate-200 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                 <div className="mb-2.5 flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
                   <Globe className="h-4 w-4 text-cyan-500" />
                   {t("language")}
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                   {LANGUAGE_OPTIONS.map((opt) => (
                     <button
                       key={opt.code}
                       onClick={() => onUpdateConfig({ language: opt.code })}
                       className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
                         config.language === opt.code
-                          ? "bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-sm"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                          ? "th-btn-primary shadow-sm"
+                          : "th-btn-surface bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                       }`}
                     >
                       {opt.label}
                     </button>
                   ))}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-                <div className="mb-2.5 flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-                  {config.theme === "dark" ? (
-                    <Moon className="h-4 w-4 text-violet-400" />
-                  ) : (
-                    <Sun className="h-4 w-4 text-amber-500" />
-                  )}
-                  {t("theme")}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => onUpdateConfig({ theme: "dark" })}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                      config.theme === "dark"
-                        ? "bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-sm"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                    }`}
-                  >
-                    <Moon className="h-4 w-4" />
-                    {t("darkTheme")}
-                  </button>
-                  <button
-                    onClick={() => onUpdateConfig({ theme: "light" })}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                      config.theme === "light"
-                        ? "bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-sm"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                    }`}
-                  >
-                    <Sun className="h-4 w-4" />
-                    {t("lightTheme")}
-                  </button>
                 </div>
               </div>
             </div>
@@ -370,7 +415,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex justify-end border-t border-slate-200 px-6 py-3.5 dark:border-slate-800">
           <button
             onClick={onClose}
-            className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+            className="th-btn-primary rounded-xl px-5 py-2 text-sm font-semibold transition hover:brightness-110"
           >
             {t("close")}
           </button>

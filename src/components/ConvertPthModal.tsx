@@ -82,11 +82,11 @@ export const ConvertPthModal: React.FC<ConvertPthModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="th-card w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-violet-600 text-white">
+            <div className="th-btn-primary flex h-8 w-8 items-center justify-center rounded-lg text-white">
               <Sparkles className="h-4 w-4" />
             </div>
             <div>
@@ -211,7 +211,7 @@ export const ConvertPthModal: React.FC<ConvertPthModalProps> = ({
           <button
             disabled={converting}
             onClick={handleStart}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 px-5 py-2 text-xs font-bold text-white shadow-md transition hover:brightness-110 disabled:opacity-50"
+            className="th-btn-primary flex items-center gap-2 rounded-xl px-5 py-2 text-xs font-bold text-white shadow-md transition hover:brightness-110 disabled:opacity-50"
           >
             {converting ? (
               <>

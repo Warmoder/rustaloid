@@ -1,6 +1,8 @@
+export type ThemeId = "dark" | "light" | "miku" | "teto" | "aero" | "win95";
+
 export interface AppConfig {
   language: "en" | "uk" | "ja" | "es" | "de" | "pl" | string;
-  theme: "dark" | "light" | string;
+  theme: ThemeId | string;
   backend: "auto" | "directml" | "cuda" | "rocm" | "openvino" | "cpu" | string;
   gpuDeviceId: number | null;
   f0Method: "rmvpe" | "fcpe" | "yin" | string;

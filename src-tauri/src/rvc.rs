@@ -1058,13 +1058,14 @@ impl RvcPipeline {
         let search_len = ((out_sr as usize * 10) / 1000)
             .min(right_out.saturating_sub(crossfade_len))
             .max(1);
+        let half_search = search_len / 2;
 
-        let needed_tail = chunk_out + crossfade_len + search_len;
-        let region = if audio_out.len() >= needed_tail {
-            &audio_out[audio_out.len() - needed_tail..]
-        } else {
-            &audio_out[..]
-        };
+        // Anchor extraction right after `left_ctx` (`audio_out.len() - (chunk_out + right_out)`),
+        // centered by `half_search` so SOLA phase search is symmetric (+/- 5 ms) and independent
+        // of live `sola_crossfade_ms` changes, while preserving Conv1d right-context margin.
+        let nominal_start = audio_out.len().saturating_sub(chunk_out + right_out);
+        let region_start = nominal_start.saturating_sub(half_search);
+        let region = &audio_out[region_start..];
 
         if region.len() < chunk_out {
             let mut padded = region.to_vec();
@@ -1073,21 +1074,24 @@ impl RvcPipeline {
             return Ok(padded);
         }
 
-        let mut best_offset = 0usize;
-        if self.sola_buffer.len() == crossfade_len
-            && region.len() >= chunk_out + crossfade_len + search_len
-        {
+        let max_search = search_len
+            .min(region.len().saturating_sub(chunk_out + crossfade_len) + 1)
+            .max(1);
+        let mut best_offset = half_search.min(max_search - 1);
+        let match_len = self.sola_buffer.len().min(crossfade_len);
+
+        if match_len >= 16 && region.len() >= max_search + match_len {
             let mut best_corr = f32::NEG_INFINITY;
             let mut ref_energy = 0.0_f32;
-            for &s in &self.sola_buffer {
+            for &s in &self.sola_buffer[..match_len] {
                 ref_energy += s * s;
             }
             if ref_energy > 1e-8 {
-                for off in 0..search_len {
-                    let cand = &region[off..off + crossfade_len];
+                for off in 0..max_search {
+                    let cand = &region[off..off + match_len];
                     let mut dot = 0.0_f32;
                     let mut cand_energy = 0.0_f32;
-                    for i in 0..crossfade_len {
+                    for i in 0..match_len {
                         dot += self.sola_buffer[i] * cand[i];
                         cand_energy += cand[i] * cand[i];
                     }
@@ -1106,10 +1110,11 @@ impl RvcPipeline {
         let copy_n = chunk_out.min(aligned.len());
         output[..copy_n].copy_from_slice(&aligned[..copy_n]);
 
-        if self.sola_buffer.len() == crossfade_len && output.len() >= crossfade_len {
-            for i in 0..crossfade_len {
+        let fade_n = self.sola_buffer.len().min(crossfade_len).min(output.len());
+        if fade_n > 0 {
+            for i in 0..fade_n {
                 // Smooth raised-cosine crossfade eliminates boundary volume dips
-                let phase = std::f32::consts::PI * (i as f32) / (crossfade_len as f32);
+                let phase = std::f32::consts::PI * (i as f32) / (fade_n as f32);
                 let w = 0.5 * (1.0 - phase.cos());
                 output[i] = self.sola_buffer[i] * (1.0 - w) + output[i] * w;
             }

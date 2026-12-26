@@ -47,9 +47,9 @@ export const VuMeter: React.FC<VuMeterProps> = ({
         </span>
       </div>
 
-      <div className="relative h-3 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800/90">
+      <div className="th-vu-track relative h-3 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800/90">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-cyan-500 via-violet-500 to-rose-500 transition-[width] duration-75"
+          className="th-vu-fill h-full rounded-full transition-[width] duration-75"
           style={{ width: `${pct}%` }}
         />
         {gatePct !== null && (

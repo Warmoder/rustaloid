@@ -216,11 +216,11 @@ impl RmvpeExtractor {
             cents_mapping,
         };
 
-        // Warmup & runtime DirectML fallback check
+        // Warmup & runtime GPU fallback check across all non-CPU EPs
         let dummy = vec![0.0_f32; window_16k_samples];
         if let Err(e) = extractor.extract_f0(&dummy, n_frames, 0) {
-            if backend.contains("directml") {
-                eprintln!("RMVPE DirectML warmup failed ({e}), falling back to CPU...");
+            if !backend.starts_with("cpu") {
+                eprintln!("RMVPE GPU warmup failed ({e}), falling back to CPU...");
                 extractor.session = build_cpu_session(&path)?;
                 let _ = extractor.extract_f0(&dummy, n_frames, 0)?;
             } else {

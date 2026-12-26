@@ -97,6 +97,10 @@ impl RnnoiseProcessor {
         }
     }
 
+    fn reset(&mut self) {
+        self.in_fifo.clear();
+    }
+
     /// Processes mono samples at `sr` Hz with wet/dry `strength` (`0.0..=1.0`).
     fn process(&mut self, samples: &[f32], sr: u32, strength: f32) -> Vec<f32> {
         let wet = strength.clamp(0.0, 1.0);
@@ -542,12 +546,27 @@ impl AudioEngine {
                 shared.ai_active.store(false, Ordering::Relaxed);
             }
 
-            let ring_capacity = (in_sr as usize * 3).max(96000);
-            let (mut prod_in, mut cons_in) = RingBuffer::<f32>::new(ring_capacity);
-            let (mut prod_main, mut cons_main) = RingBuffer::<f32>::new(ring_capacity);
-            let (mut prod_mon, mut cons_mon) = RingBuffer::<f32>::new(ring_capacity);
+            let mon_cfg_opt = monitor_device
+                .as_ref()
+                .and_then(|d| d.default_output_config().ok());
+            let mon_sr = mon_cfg_opt
+                .as_ref()
+                .map(|c| c.sample_rate().0)
+                .unwrap_or(out_sr);
 
-            let has_monitor = monitor_device.is_some();
+            let ring_in_cap = (in_sr as usize * 3).max(96000);
+            let ring_out_cap = (out_sr as usize * 3).max(96000);
+            let ring_mon_cap = (mon_sr as usize * 3).max(96000);
+            let (mut prod_in, mut cons_in) = RingBuffer::<f32>::new(ring_in_cap);
+            let (mut prod_main, mut cons_main) = RingBuffer::<f32>::new(ring_out_cap);
+            let (mut prod_mon, mut cons_mon) = RingBuffer::<f32>::new(ring_mon_cap);
+
+            let has_monitor = monitor_device.is_some() && mon_cfg_opt.is_some();
+            let max_drift_ms = (chunk_ms + 380).max(800) as usize;
+            let max_main_queue = (out_sr as usize * max_drift_ms) / 1000;
+            let target_main_queue = (out_sr as usize * (chunk_ms as usize + 60)) / 1000;
+            let max_mon_queue = (mon_sr as usize * max_drift_ms) / 1000;
+            let target_mon_queue = (mon_sr as usize * (chunk_ms as usize + 60)) / 1000;
 
             // Input callback: Mic Mute + optional 80 Hz High-Pass Biquad + Input Gain
             // (RNNoise & smooth Noise Gate run right after in the DSP thread so the audio driver callback stays ultra-fast!)
@@ -598,6 +617,13 @@ impl AudioEngine {
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                     let out_gain = f32::from_bits(shared_out.output_gain.load(Ordering::Relaxed));
                     let use_limiter = shared_out.limiter_enabled.load(Ordering::Relaxed);
+                    // Self-heal clock drift or temporary OS audio stall so latency never stays stuck high
+                    if cons_main.slots() > max_main_queue {
+                        let drop_n = cons_main.slots().saturating_sub(target_main_queue);
+                        for _ in 0..drop_n {
+                            let _ = cons_main.pop();
+                        }
+                    }
                     let queued = cons_main.slots() as f32;
                     let latency = (queued / out_sr.max(1) as f32) * 1000.0;
                     shared_out.latency_ms.store(latency.to_bits(), Ordering::Relaxed);
@@ -628,43 +654,44 @@ impl AudioEngine {
                 None,
             );
 
-            let mon_stream = if let Some(mon_dev) = monitor_device {
-                if let Ok(mon_cfg) = mon_dev.default_output_config() {
-                    let mon_ch = mon_cfg.channels() as usize;
-                    let shared_mon = shared.clone();
-                    mon_dev
-                        .build_output_stream(
-                            &mon_cfg.into(),
-                            move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                                let enabled = shared_mon.monitor_enabled.load(Ordering::Relaxed);
-                                let mon_gain =
-                                    f32::from_bits(shared_mon.monitor_gain.load(Ordering::Relaxed));
-                                let use_limiter =
-                                    shared_mon.limiter_enabled.load(Ordering::Relaxed);
-                                for frame in data.chunks_exact_mut(mon_ch.max(1)) {
-                                    let raw = cons_mon.pop().unwrap_or(0.0);
-                                    let sample = if enabled {
-                                        let g = raw * mon_gain;
-                                        if use_limiter {
-                                            soft_limit(g)
-                                        } else {
-                                            g.clamp(-1.0, 1.0)
-                                        }
-                                    } else {
-                                        0.0
-                                    };
-                                    for ch in frame.iter_mut() {
-                                        *ch = sample;
-                                    }
+            let mon_stream = if let (Some(mon_dev), Some(mon_cfg)) = (monitor_device, mon_cfg_opt) {
+                let mon_ch = mon_cfg.channels() as usize;
+                let shared_mon = shared.clone();
+                mon_dev
+                    .build_output_stream(
+                        &mon_cfg.into(),
+                        move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                            if cons_mon.slots() > max_mon_queue {
+                                let drop_n = cons_mon.slots().saturating_sub(target_mon_queue);
+                                for _ in 0..drop_n {
+                                    let _ = cons_mon.pop();
                                 }
-                            },
-                            |err| eprintln!("Audio monitor stream error: {err}"),
-                            None,
-                        )
-                        .ok()
-                } else {
-                    None
-                }
+                            }
+                            let enabled = shared_mon.monitor_enabled.load(Ordering::Relaxed);
+                            let mon_gain =
+                                f32::from_bits(shared_mon.monitor_gain.load(Ordering::Relaxed));
+                            let use_limiter = shared_mon.limiter_enabled.load(Ordering::Relaxed);
+                            for frame in data.chunks_exact_mut(mon_ch.max(1)) {
+                                let raw = cons_mon.pop().unwrap_or(0.0);
+                                let sample = if enabled {
+                                    let g = raw * mon_gain;
+                                    if use_limiter {
+                                        soft_limit(g)
+                                    } else {
+                                        g.clamp(-1.0, 1.0)
+                                    }
+                                } else {
+                                    0.0
+                                };
+                                for ch in frame.iter_mut() {
+                                    *ch = sample;
+                                }
+                            }
+                        },
+                        |err| eprintln!("Audio monitor stream error: {err}"),
+                        None,
+                    )
+                    .ok()
             } else {
                 None
             };
@@ -693,6 +720,7 @@ impl AudioEngine {
                 let mut rolling = vec![0.0_f32; total_window];
                 let mut pending: Vec<f32> = Vec::with_capacity(chunk_samples * 2);
                 let mut rnnoise = RnnoiseProcessor::new();
+                let mut was_passthrough = false;
                 let mut gate_env: f32 = 0.0;
                 let attack_coeff = (-1.0 / ((in_sr as f32) * 0.003).max(1.0)).exp();
                 let release_coeff = (-1.0 / ((in_sr as f32) * 0.140).max(1.0)).exp();
@@ -721,8 +749,17 @@ impl AudioEngine {
                     }
                     for &s in samples {
                         let _ = prod_main.push(s);
-                        if has_monitor {
-                            let _ = prod_mon.push(s);
+                    }
+                    if has_monitor {
+                        if mon_sr == out_sr {
+                            for &s in samples {
+                                let _ = prod_mon.push(s);
+                            }
+                        } else if !samples.is_empty() {
+                            let mon_samples = resample_linear(samples, out_sr, mon_sr);
+                            for s in mon_samples {
+                                let _ = prod_mon.push(s);
+                            }
                         }
                     }
                 };
@@ -749,6 +786,7 @@ impl AudioEngine {
                     let denoised = if denoise_on && denoise_str > 0.001 {
                         rnnoise.process(&raw_in, in_sr, denoise_str)
                     } else {
+                        rnnoise.reset();
                         raw_in
                     };
 
@@ -787,6 +825,7 @@ impl AudioEngine {
                     let passthrough = shared_ai.passthrough.load(Ordering::Relaxed);
 
                     if passthrough || rvc_pipeline.is_none() {
+                        was_passthrough = true;
                         shared_ai.inference_ms.store(0.0_f32.to_bits(), Ordering::Relaxed);
                         let dry = if in_sr != out_sr {
                             resample_linear(&clean_in, in_sr, out_sr)
@@ -796,6 +835,14 @@ impl AudioEngine {
                         push_output_block(&dry, &mut prod_main, &mut prod_mon, &shared_ai);
                         pending.clear();
                         continue;
+                    }
+
+                    if was_passthrough {
+                        was_passthrough = false;
+                        rolling.fill(0.0);
+                        if let Some(ref mut pipe) = rvc_pipeline {
+                            pipe.reset_sola();
+                        }
                     }
 
                     pending.extend_from_slice(&clean_in);
@@ -855,8 +902,13 @@ impl AudioEngine {
                                     if let Ok(mut err_slot) = shared_ai.last_error.lock() {
                                         *err_slot = Some(err);
                                     }
+                                    let fallback_out = if in_sr != out_sr {
+                                        resample_linear(&chunk, in_sr, out_sr)
+                                    } else {
+                                        chunk
+                                    };
                                     push_output_block(
-                                        &chunk,
+                                        &fallback_out,
                                         &mut prod_main,
                                         &mut prod_mon,
                                         &shared_ai,

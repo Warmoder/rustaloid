@@ -47,10 +47,23 @@ fn now_unix_secs() -> u64 {
         .unwrap_or(0)
 }
 
+fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif"
+    } else {
+        "image/png"
+    }
+}
+
 fn read_avatar_data_url(profile_dir: &Path) -> Option<String> {
     let img_path = profile_dir.join("image.png");
     let bytes = fs::read(img_path).ok()?;
-    Some(format!("data:image/png;base64,{}", BASE64.encode(bytes)))
+    let mime = detect_image_mime(&bytes);
+    Some(format!("data:{mime};base64,{}", BASE64.encode(bytes)))
 }
 
 fn load_profile_from_dir(dir: &Path) -> Option<VoiceProfile> {
@@ -210,6 +223,14 @@ pub fn set_profile_index(root: &Path, id: &str, source_path: &str) -> Result<Voi
     let src = PathBuf::from(source_path);
     if !src.exists() {
         return Err("Index file not found".to_string());
+    }
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if ext != "index" {
+        return Err("Unsupported index format. Expected .index file.".to_string());
     }
     let dest = dir.join("model.index");
     fs::copy(&src, &dest).map_err(|e| format!("Failed to copy index file: {e}"))?;

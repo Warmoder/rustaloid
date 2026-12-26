@@ -2,6 +2,81 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* =========================================================================
+   Rustaloid Multi-Theme Design Tokens
+   Themes: dark | light | miku | teto | aero | win95
+   ========================================================================= */
+:root,
+[data-theme="dark"] {
+  --th-accent: #06b6d4;
+  --th-accent-2: #8b5cf6;
+  --th-primary-grad: linear-gradient(135deg, #06b6d4 0%, #7c3aed 100%);
+  --th-thumb-grad: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+  --th-thumb-glow: rgba(14, 165, 233, 0.45);
+  --th-track-bg: rgba(148, 163, 184, 0.28);
+  --th-vu-grad: linear-gradient(90deg, #06b6d4 0%, #8b5cf6 60%, #f43f5e 100%);
+}
+
+[data-theme="light"] {
+  --th-accent: #0284c7;
+  --th-accent-2: #7c3aed;
+  --th-primary-grad: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+  --th-thumb-grad: linear-gradient(135deg, #0284c7, #6366f1);
+  --th-thumb-glow: rgba(2, 132, 199, 0.35);
+  --th-track-bg: rgba(100, 116, 139, 0.25);
+  --th-vu-grad: linear-gradient(90deg, #0ea5e9 0%, #8b5cf6 60%, #f43f5e 100%);
+}
+
+/* Hatsune Miku (01 Vocaloid Cyber Teal + Magenta Ribbon) */
+[data-theme="miku"] {
+  --th-accent: #39c5bb;
+  --th-accent-2: #ff4081;
+  --th-primary-grad: linear-gradient(135deg, #39c5bb 0%, #00acc1 65%, #ff4081 100%);
+  --th-thumb-grad: linear-gradient(135deg, #39c5bb, #ff4081);
+  --th-thumb-glow: rgba(57, 197, 187, 0.6);
+  --th-track-bg: rgba(57, 197, 187, 0.24);
+  --th-vu-grad: linear-gradient(90deg, #39c5bb 0%, #00e5ff 58%, #ff4081 100%);
+}
+
+/* Kasane Teto (0401 SynthV / UTAU Crimson-Coral + Gold) */
+[data-theme="teto"] {
+  --th-accent: #ff2e5b;
+  --th-accent-2: #f59e0b;
+  --th-primary-grad: linear-gradient(135deg, #ff2e5b 0%, #e11d48 65%, #f59e0b 100%);
+  --th-thumb-grad: linear-gradient(135deg, #ff2e5b, #f59e0b);
+  --th-thumb-glow: rgba(255, 46, 91, 0.55);
+  --th-track-bg: rgba(255, 46, 91, 0.24);
+  --th-vu-grad: linear-gradient(90deg, #f59e0b 0%, #ff2e5b 58%, #fb7185 100%);
+}
+
+/* Frutiger Aero (Windows 7 / Vista Glossy Aurora Glass) */
+[data-theme="aero"] {
+  --th-accent: #0284c7;
+  --th-accent-2: #10b981;
+  --th-primary-grad: linear-gradient(
+    180deg,
+    #7dd3fc 0%,
+    #0ea5e9 48%,
+    #0284c7 52%,
+    #38bdf8 100%
+  );
+  --th-thumb-grad: linear-gradient(180deg, #ffffff 0%, #38bdf8 50%, #0284c7 100%);
+  --th-thumb-glow: rgba(14, 165, 233, 0.5);
+  --th-track-bg: rgba(2, 132, 199, 0.22);
+  --th-vu-grad: linear-gradient(90deg, #10b981 0%, #0ea5e9 62%, #6366f1 100%);
+}
+
+/* Retro Windows 95 (#008080 Teal Desktop + #C0C0C0 3D Bevels + #000080 Navy) */
+[data-theme="win95"] {
+  --th-accent: #000080;
+  --th-accent-2: #008080;
+  --th-primary-grad: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+  --th-thumb-grad: #c0c0c0;
+  --th-thumb-glow: transparent;
+  --th-track-bg: #808080;
+  --th-vu-grad: linear-gradient(90deg, #00ff00 0%, #00ff00 62%, #ffff00 82%, #ff0000 100%);
+}
+
 @layer base {
   body {
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -10,7 +85,320 @@
   }
 }
 
-/* Custom sleek range sliders */
+[data-theme="win95"] body {
+  font-family: "Tahoma", "MS Sans Serif", "Segoe UI", sans-serif;
+}
+
+/* =========================================================================
+   Semantic Theme Surfaces (.th-app, .th-header, .th-card, .th-subcard, etc.)
+   ========================================================================= */
+.th-btn-primary {
+  background: var(--th-primary-grad);
+  color: #ffffff;
+}
+
+.th-vu-fill {
+  background: var(--th-vu-grad);
+}
+
+/* --- Hatsune Miku Theme Overrides --- */
+[data-theme="miku"] .th-app {
+  background-color: #061217;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(57, 197, 187, 0.16), transparent 42%),
+    radial-gradient(circle at 88% 85%, rgba(255, 64, 129, 0.12), transparent 40%),
+    linear-gradient(rgba(57, 197, 187, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(57, 197, 187, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+}
+
+[data-theme="miku"] .th-header {
+  background: rgba(8, 24, 31, 0.86);
+  border-color: rgba(57, 197, 187, 0.28);
+  box-shadow: 0 4px 24px rgba(57, 197, 187, 0.08);
+}
+
+[data-theme="miku"] .th-card {
+  background: rgba(11, 29, 36, 0.82);
+  border-color: rgba(57, 197, 187, 0.24);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(57, 197, 187, 0.12);
+}
+
+[data-theme="miku"] .th-subcard {
+  background: rgba(5, 17, 22, 0.72);
+  border-color: rgba(57, 197, 187, 0.18);
+}
+
+[data-theme="miku"] .th-input {
+  background: rgba(5, 16, 21, 0.9);
+  border-color: rgba(57, 197, 187, 0.28);
+}
+
+[data-theme="miku"] .th-profile-active {
+  border-color: #39c5bb !important;
+  background: linear-gradient(135deg, rgba(57, 197, 187, 0.2), rgba(255, 64, 129, 0.1)) !important;
+  box-shadow: 0 0 16px rgba(57, 197, 187, 0.18);
+}
+
+/* --- Kasane Teto Theme Overrides --- */
+[data-theme="teto"] .th-app {
+  background-color: #14090e;
+  background-image:
+    radial-gradient(circle at 14% 12%, rgba(255, 46, 91, 0.18), transparent 45%),
+    radial-gradient(circle at 86% 86%, rgba(245, 158, 11, 0.11), transparent 40%),
+    linear-gradient(rgba(255, 46, 91, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 46, 91, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 30px 30px, 30px 30px;
+}
+
+[data-theme="teto"] .th-header {
+  background: rgba(27, 12, 19, 0.88);
+  border-color: rgba(255, 46, 91, 0.3);
+  box-shadow: 0 4px 24px rgba(255, 46, 91, 0.08);
+}
+
+[data-theme="teto"] .th-card {
+  background: rgba(31, 14, 22, 0.84);
+  border-color: rgba(255, 46, 91, 0.24);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 46, 91, 0.14);
+}
+
+[data-theme="teto"] .th-subcard {
+  background: rgba(19, 8, 13, 0.74);
+  border-color: rgba(255, 46, 91, 0.18);
+}
+
+[data-theme="teto"] .th-input {
+  background: rgba(18, 7, 12, 0.92);
+  border-color: rgba(255, 46, 91, 0.28);
+}
+
+[data-theme="teto"] .th-profile-active {
+  border-color: #ff2e5b !important;
+  background: linear-gradient(135deg, rgba(255, 46, 91, 0.22), rgba(245, 158, 11, 0.1)) !important;
+  box-shadow: 0 0 16px rgba(255, 46, 91, 0.2);
+}
+
+/* --- Frutiger Aero (Windows 7 / Vista Glass) Overrides --- */
+[data-theme="aero"] .th-app {
+  background:
+    radial-gradient(circle at 18% 15%, rgba(255, 255, 255, 0.85) 0%, transparent 36%),
+    radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.52) 0%, transparent 44%),
+    radial-gradient(circle at 75% 88%, rgba(52, 211, 153, 0.48) 0%, transparent 48%),
+    linear-gradient(135deg, #bae6fd 0%, #d9f99d 48%, #a5f3fc 100%);
+  color: #0f172a;
+}
+
+[data-theme="aero"] .th-header {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(224, 242, 254, 0.66) 50%,
+    rgba(186, 230, 253, 0.72) 100%
+  );
+  border-bottom: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 18px rgba(2, 132, 199, 0.14), inset 0 1px 0 #ffffff;
+  backdrop-filter: blur(18px);
+}
+
+[data-theme="aero"] .th-card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(240, 249, 255, 0.68) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 10px 30px rgba(2, 132, 199, 0.14),
+    0 1px 3px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(18px);
+}
+
+[data-theme="aero"] .th-subcard {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(224, 242, 254, 0.55) 100%
+  );
+  border: 1px solid rgba(186, 230, 253, 0.95);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+
+[data-theme="aero"] .th-input {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(125, 211, 252, 0.95);
+  box-shadow: inset 0 1px 2px rgba(2, 132, 199, 0.08), 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-theme="aero"] .th-btn-primary {
+  border: 1px solid #0284c7;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px rgba(2, 132, 199, 0.3);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+}
+
+[data-theme="aero"] .th-profile-active {
+  border-color: #0ea5e9 !important;
+  background: linear-gradient(
+    180deg,
+    rgba(224, 242, 254, 0.95) 0%,
+    rgba(186, 230, 253, 0.78) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 #ffffff, 0 4px 12px rgba(14, 165, 233, 0.2);
+}
+
+[data-theme="aero"] .th-vu-track {
+  background: rgba(186, 230, 253, 0.7);
+  box-shadow: inset 0 1px 3px rgba(2, 132, 199, 0.25);
+}
+
+/* --- Classic Windows 95 Overrides --- */
+[data-theme="win95"] * {
+  border-radius: 0px !important;
+  backdrop-filter: none !important;
+}
+
+[data-theme="win95"] .th-app {
+  background-color: #008080 !important;
+  color: #000000 !important;
+}
+
+[data-theme="win95"] .th-header {
+  background: linear-gradient(90deg, #000080 0%, #1084d0 100%) !important;
+  border-bottom: 2px solid #c0c0c0 !important;
+  box-shadow: inset 1px 1px 0 #ffffff, 0 2px 0 #000000;
+  color: #ffffff !important;
+}
+
+[data-theme="win95"] .th-header h1,
+[data-theme="win95"] .th-header p {
+  color: #ffffff !important;
+}
+
+[data-theme="win95"] .th-header-pill {
+  background: #c0c0c0 !important;
+  color: #000000 !important;
+  border: none !important;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #ffffff !important;
+}
+
+[data-theme="win95"] .th-header-ctrl {
+  background: #c0c0c0 !important;
+  color: #000000 !important;
+  border: none !important;
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 #808080,
+    1px 1px 0 #000000 !important;
+}
+
+[data-theme="win95"] .th-card {
+  background: #c0c0c0 !important;
+  border: none !important;
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset 2px 2px 0 #dfdfdf,
+    inset -1px -1px 0 #808080,
+    1px 1px 0 #000000 !important;
+}
+
+[data-theme="win95"] .th-subcard {
+  background: #c0c0c0 !important;
+  border: none !important;
+  box-shadow:
+    inset 1px 1px 0 #808080,
+    inset -1px -1px 0 #ffffff,
+    inset 2px 2px 0 #404040 !important;
+}
+
+[data-theme="win95"] .th-input,
+[data-theme="win95"] select,
+[data-theme="win95"] input[type="text"] {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: none !important;
+  box-shadow:
+    inset 1px 1px 0 #808080,
+    inset -1px -1px 0 #ffffff,
+    inset 2px 2px 0 #000000 !important;
+}
+
+[data-theme="win95"] .th-btn-surface {
+  background: #c0c0c0 !important;
+  color: #000000 !important;
+  border: none !important;
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 #808080,
+    1px 1px 0 #000000 !important;
+}
+
+[data-theme="win95"] .th-btn-surface:active,
+[data-theme="win95"] .th-btn-primary:active {
+  box-shadow:
+    inset 1px 1px 0 #000000,
+    inset -1px -1px 0 #ffffff,
+    inset 2px 2px 0 #808080 !important;
+  transform: translate(1px, 1px);
+}
+
+[data-theme="win95"] .th-btn-primary {
+  background: #000080 !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow:
+    inset 1px 1px 0 #4080ff,
+    inset -1px -1px 0 #000040,
+    1px 1px 0 #000000 !important;
+}
+
+[data-theme="win95"] .th-profile-idle {
+  background: #dfdfdf !important;
+  color: #000000 !important;
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 #808080,
+    1px 1px 0 #000000 !important;
+}
+
+[data-theme="win95"] .th-profile-active {
+  background: #000080 !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow:
+    inset 1px 1px 0 #000000,
+    inset -1px -1px 0 #ffffff !important;
+}
+
+[data-theme="win95"] .th-profile-active span {
+  color: #ffffff !important;
+}
+
+[data-theme="win95"] .th-vu-track {
+  background: #000000 !important;
+  height: 14px !important;
+  box-shadow:
+    inset 1px 1px 0 #808080,
+    inset -1px -1px 0 #ffffff !important;
+}
+
+[data-theme="win95"] .th-vu-fill {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 6px,
+      #000000 6px,
+      #000000 8px
+    ),
+    linear-gradient(90deg, #00ff00 0%, #00ff00 65%, #ffff00 84%, #ff0000 100%) !important;
+}
+
+/* =========================================================================
+   Custom Range Sliders & Scrollbars (Theme-Aware)
+   ========================================================================= */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
@@ -21,7 +409,7 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.28);
+  background: var(--th-track-bg);
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -30,9 +418,9 @@ input[type="range"]::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+  background: var(--th-thumb-grad);
   margin-top: -5px;
-  box-shadow: 0 0 10px rgba(14, 165, 233, 0.45);
+  box-shadow: 0 0 10px var(--th-thumb-glow);
   transition: transform 0.12s ease;
 }
 
@@ -40,7 +428,31 @@ input[type="range"]::-webkit-slider-thumb:hover {
   transform: scale(1.15);
 }
 
-/* Custom thin scrollbars */
+[data-theme="aero"] input[type="range"]::-webkit-slider-thumb {
+  border: 1px solid #0284c7;
+}
+
+[data-theme="win95"] input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  background: #000000;
+  box-shadow: inset 1px 1px 0 #808080, 0 1px 0 #ffffff;
+}
+
+[data-theme="win95"] input[type="range"]::-webkit-slider-thumb {
+  width: 11px;
+  height: 20px;
+  margin-top: -7px;
+  background: #c0c0c0;
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 #808080,
+    1px 1px 0 #000000;
+}
+
+[data-theme="win95"] input[type="range"]::-webkit-slider-thumb:hover {
+  transform: none;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -49,9 +461,24 @@ input[type="range"]::-webkit-slider-thumb:hover {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3);
+  background: rgba(148, 163, 184, 0.32);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.5);
+  background: rgba(148, 163, 184, 0.52);
+}
+
+[data-theme="win95"] ::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+[data-theme="win95"] ::-webkit-scrollbar-track {
+  background: #dfdfdf;
+}
+[data-theme="win95"] ::-webkit-scrollbar-thumb {
+  background: #c0c0c0;
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 #808080,
+    1px 1px 0 #000000;
 }

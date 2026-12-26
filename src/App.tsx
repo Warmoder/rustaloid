@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -20,7 +20,7 @@ import {
   Loader2,
   Mic,
   MicOff,
-  Moon,
+  Palette,
   Play,
   Plus,
   RefreshCw,
@@ -32,7 +32,6 @@ import {
   Sliders,
   Sparkles,
   Square,
-  Sun,
   Trash2,
   Upload,
   Volume2,
@@ -50,7 +49,7 @@ import {
 import { getTranslator, LANGUAGE_OPTIONS } from "./i18n";
 import { VuMeter } from "./components/VuMeter";
 import { HelpTooltip } from "./components/HelpTooltip";
-import { SettingsModal } from "./components/SettingsModal";
+import { SettingsModal, THEME_PRESETS } from "./components/SettingsModal";
 import { ConvertPthModal } from "./components/ConvertPthModal";
 
 const CHUNK_PRESETS = [
@@ -176,7 +175,9 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (config.theme === "dark") {
+    const themeId = config.theme || "dark";
+    root.dataset.theme = themeId;
+    if (themeId === "dark" || themeId === "miku" || themeId === "teto") {
       root.classList.add("dark");
     } else {
       root.classList.remove("dark");
@@ -244,6 +245,33 @@ export function App() {
     };
   }, []);
 
+  const saveConfigTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveProfileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const liveRef = useRef({
+    config,
+    muted,
+    activeProfile,
+    profiles,
+    running: metrics.running,
+    t,
+  });
+  liveRef.current = {
+    config,
+    muted,
+    activeProfile,
+    profiles,
+    running: metrics.running,
+    t,
+  };
+
+  useEffect(() => {
+    return () => {
+      if (saveConfigTimerRef.current) clearTimeout(saveConfigTimerRef.current);
+      if (saveProfileTimerRef.current) clearTimeout(saveProfileTimerRef.current);
+    };
+  }, []);
+
   // Native Tauri v2 Drag & Drop support (.pth, .onnx, .index, .png/.jpg/.webp)
   useEffect(() => {
     let unlistenDrop: (() => void) | undefined;
@@ -258,15 +286,18 @@ export function App() {
           const paths = event.payload.paths;
           if (!paths || paths.length === 0) return;
 
+          const snap = liveRef.current;
           // Ensure there is an active profile (create one automatically if none exist!)
-          let targetId = config.activeProfileId;
+          let targetId = snap.config.activeProfileId;
           if (!targetId) {
             const created = await invoke<VoiceProfile>("create_profile", {
-              name: `${t("newProfileDefaultName")} #${profiles.length + 1}`,
+              name: `${snap.t("newProfileDefaultName")} #${snap.profiles.length + 1}`,
             });
             setProfiles((prev) => [...prev, created]);
             targetId = created.id;
-            await updateConfig({ activeProfileId: targetId });
+            const nextCfg = { ...snap.config, activeProfileId: targetId };
+            setConfig(nextCfg);
+            await invoke("save_app_config", { newConfig: nextCfg });
           }
 
           for (const filePath of paths) {
@@ -308,7 +339,7 @@ export function App() {
               showToast(String(err));
             }
           }
-          if (metrics.running) {
+          if (liveRef.current.running) {
             invoke("start_audio_engine").catch(console.error);
           }
         }
@@ -321,22 +352,29 @@ export function App() {
     return () => {
       if (unlistenDrop) unlistenDrop();
     };
-  }, [config.activeProfileId, profiles.length, metrics.running]);
+  }, []);
 
-  // Global keyboard shortcuts: Alt+P (Passthrough), Alt+M (Mic Mute)
+  // Global keyboard shortcuts: Alt+P (Passthrough), Alt+M (Mic Mute) — bound once!
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && e.code === "KeyP") {
         e.preventDefault();
-        updateLiveAudio({ passthrough: !config.passthrough });
+        const cur = liveRef.current;
+        const next = { ...cur.config, passthrough: !cur.config.passthrough };
+        setConfig(next);
+        sendLiveAudioParams(next, cur.muted, cur.activeProfile);
+        invoke("save_app_config", { newConfig: next }).catch(console.error);
       } else if (e.altKey && e.code === "KeyM") {
         e.preventDefault();
-        toggleMute();
+        const cur = liveRef.current;
+        const nextMuted = !cur.muted;
+        setMuted(nextMuted);
+        sendLiveAudioParams(cur.config, nextMuted, cur.activeProfile);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, []);
 
   const showToast = (msg: string) => {
     setStatusMessage(msg);
@@ -349,6 +387,10 @@ export function App() {
     patch: Partial<AppConfig>,
     restartIfRunning = false
   ) => {
+    if (saveConfigTimerRef.current) {
+      clearTimeout(saveConfigTimerRef.current);
+      saveConfigTimerRef.current = null;
+    }
     const next = { ...config, ...patch };
     setConfig(next);
     try {
@@ -362,7 +404,11 @@ export function App() {
     }
   };
 
-  const sendLiveAudioParams = (cfg: AppConfig, isMuted: boolean) => {
+  const sendLiveAudioParams = (
+    cfg: AppConfig,
+    isMuted: boolean,
+    prof: VoiceProfile | null = activeProfile
+  ) => {
     invoke("update_live_audio_params", {
       params: {
         inputGain: cfg.inputGain,
@@ -377,8 +423,8 @@ export function App() {
         solaCrossfadeMs: cfg.solaCrossfadeMs ?? 16,
         passthrough: cfg.passthrough,
         muted: isMuted,
-        pitch: activeProfile?.pitch ?? 0,
-        indexRate: activeProfile?.indexRate ?? 0.3,
+        pitch: prof?.pitch ?? 0,
+        indexRate: prof?.indexRate ?? 0.3,
       },
     }).catch(console.error);
   };
@@ -386,14 +432,19 @@ export function App() {
   const updateLiveAudio = (patch: Partial<AppConfig>) => {
     const next = { ...config, ...patch };
     setConfig(next);
-    sendLiveAudioParams(next, muted);
-    invoke("save_app_config", { newConfig: next }).catch(console.error);
+    sendLiveAudioParams(next, muted, activeProfile);
+    if (saveConfigTimerRef.current) {
+      clearTimeout(saveConfigTimerRef.current);
+    }
+    saveConfigTimerRef.current = setTimeout(() => {
+      invoke("save_app_config", { newConfig: next }).catch(console.error);
+    }, 250);
   };
 
   const toggleMute = () => {
     const nextMuted = !muted;
     setMuted(nextMuted);
-    sendLiveAudioParams(config, nextMuted);
+    sendLiveAudioParams(config, nextMuted, activeProfile);
   };
 
   const handleDownloadContentVec = async () => {
@@ -513,20 +564,57 @@ export function App() {
     }
   };
 
-  const handleUpdateProfileField = async (
+  const handleUpdateProfileField = (
     id: string,
     patch: { name?: string; pitch?: number; indexRate?: number }
   ) => {
-    try {
-      const updated = await invoke<VoiceProfile>("update_profile", {
-        id,
-        name: patch.name ?? null,
-        pitch: patch.pitch ?? null,
-        indexRate: patch.indexRate ?? null,
-      });
-      setProfiles((prev) => prev.map((p) => (p.id === id ? updated : p)));
-    } catch (err) {
-      showToast(String(err));
+    let optimisticProfile: VoiceProfile | null = null;
+    setProfiles((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        optimisticProfile = {
+          ...p,
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.pitch !== undefined ? { pitch: patch.pitch } : {}),
+          ...(patch.indexRate !== undefined
+            ? { indexRate: patch.indexRate }
+            : {}),
+        };
+        return optimisticProfile;
+      })
+    );
+
+    if (
+      id === config.activeProfileId &&
+      optimisticProfile &&
+      (patch.pitch !== undefined || patch.indexRate !== undefined)
+    ) {
+      sendLiveAudioParams(config, muted, optimisticProfile);
+    }
+
+    const commitUpdate = async () => {
+      try {
+        const updated = await invoke<VoiceProfile>("update_profile", {
+          id,
+          name: patch.name ?? null,
+          pitch: patch.pitch ?? null,
+          indexRate: patch.indexRate ?? null,
+        });
+        setProfiles((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      } catch (err) {
+        showToast(String(err));
+      }
+    };
+
+    if (patch.name !== undefined) {
+      void commitUpdate();
+    } else {
+      if (saveProfileTimerRef.current) {
+        clearTimeout(saveProfileTimerRef.current);
+      }
+      saveProfileTimerRef.current = setTimeout(() => {
+        void commitUpdate();
+      }, 250);
     }
   };
 
@@ -660,15 +748,25 @@ export function App() {
 
   const curChunk = nearestPresetMs(CHUNK_PRESETS, config.chunkMs);
   const curExtra = nearestPresetMs(EXTRA_PRESETS, config.extraMs ?? 341);
+  const themeBadge =
+    config.theme === "miku"
+      ? "01 · MIKU"
+      : config.theme === "teto"
+        ? "0401 · TETO"
+        : config.theme === "win95"
+          ? "WIN95"
+          : config.theme === "aero"
+            ? "AERO"
+            : null;
 
   return (
     <div
-      className={`flex h-screen flex-col bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100 ${
+      className={`th-app flex h-screen flex-col bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100 ${
         isDraggingFile ? "ring-4 ring-inset ring-cyan-500" : ""
       }`}
     >
       {/* Top Header */}
-      <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white/80 px-5 py-2.5 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/70">
+      <header className="th-header flex shrink-0 items-center justify-between border-b border-slate-200 bg-white/80 px-5 py-2.5 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/70">
         <div className="flex items-center gap-3">
           <img
             src="/logo.png"
@@ -678,9 +776,14 @@ export function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-bold tracking-tight">Rustaloid</h1>
-              <span className="rounded-md bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-600 dark:text-cyan-400">
-                v0.3
+              <span className="th-header-pill rounded-md bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-600 dark:text-cyan-400">
+                v0.3.2
               </span>
+              {themeBadge && (
+                <span className="th-header-pill rounded-md bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-600 dark:text-violet-300">
+                  {themeBadge}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               {t("appTagline")}
@@ -689,7 +792,7 @@ export function App() {
         </div>
 
         {/* Center Live Status Pill */}
-        <div className="hidden items-center gap-3 rounded-full border border-slate-200 bg-slate-100/80 px-4 py-1.5 text-xs md:flex dark:border-slate-800 dark:bg-slate-950/70">
+        <div className="th-header-pill hidden items-center gap-3 rounded-full border border-slate-200 bg-slate-100/80 px-4 py-1.5 text-xs md:flex dark:border-slate-800 dark:bg-slate-950/70">
           <span className="flex items-center gap-1.5 font-semibold">
             <span
               className={`h-2 w-2 rounded-full ${
@@ -726,7 +829,7 @@ export function App() {
           </span>
         </div>
 
-        {/* Right Quick Actions (6-Language Selector, Theme, Settings) */}
+        {/* Right Quick Actions (6-Language Selector, 6-Theme Selector, Settings) */}
         <div className="flex items-center gap-2">
           <div className="relative flex items-center">
             <Globe className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-cyan-500" />
@@ -734,7 +837,7 @@ export function App() {
               value={config.language}
               onChange={(e) => updateConfig({ language: e.target.value })}
               aria-label={t("language")}
-              className="rounded-lg border border-slate-200 bg-transparent py-1.5 pr-2 pl-7 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="th-header-ctrl rounded-lg border border-slate-200 bg-transparent py-1.5 pr-2 pl-7 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
                 <option
@@ -748,23 +851,30 @@ export function App() {
             </select>
           </div>
 
-          <button
-            onClick={() =>
-              updateConfig({ theme: config.theme === "dark" ? "light" : "dark" })
-            }
-            className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
-            title={t("theme")}
-          >
-            {config.theme === "dark" ? (
-              <Sun className="h-4 w-4 text-amber-400" />
-            ) : (
-              <Moon className="h-4 w-4 text-violet-600" />
-            )}
-          </button>
+          <div className="relative flex items-center">
+            <Palette className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-violet-500" />
+            <select
+              value={config.theme || "dark"}
+              onChange={(e) => updateConfig({ theme: e.target.value })}
+              aria-label={t("theme")}
+              title={t("theme")}
+              className="th-header-ctrl rounded-lg border border-slate-200 bg-transparent py-1.5 pr-2 pl-7 text-xs font-semibold text-slate-700 outline-none transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              {THEME_PRESETS.map((th) => (
+                <option
+                  key={th.id}
+                  value={th.id}
+                  className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  {t(th.labelKey)}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <button
             onClick={() => setSettingsOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="th-header-ctrl th-btn-surface flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Settings className="h-4 w-4" />
             <span className="hidden sm:inline">{t("settings")}</span>
@@ -782,13 +892,13 @@ export function App() {
       {/* Main Workspace */}
       <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 overflow-hidden p-4">
         {/* Left Sidebar: Voice Profiles + Search */}
-        <aside className="col-span-4 flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white dark:border-slate-800/80 dark:bg-slate-900/60 lg:col-span-3">
+        <aside className="th-card col-span-4 flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white dark:border-slate-800/80 dark:bg-slate-900/60 lg:col-span-3">
           <div className="space-y-2.5 border-b border-slate-200 px-3.5 py-3 dark:border-slate-800">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">{t("profilesTitle")}</h2>
               <button
                 onClick={handleCreateProfile}
-                className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-cyan-500 to-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:brightness-110"
+                className="th-btn-primary flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:brightness-110"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {t("newProfile")}
@@ -803,7 +913,7 @@ export function App() {
                   value={profileQuery}
                   onChange={(e) => setProfileQuery(e.target.value)}
                   placeholder={t("searchProfiles")}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-xs outline-none focus:border-cyan-500 dark:border-slate-800 dark:bg-slate-950/70"
+                  className="th-input w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-2.5 pl-8 text-xs outline-none focus:border-cyan-500 dark:border-slate-800 dark:bg-slate-950/70"
                 />
               </div>
             )}
@@ -824,8 +934,8 @@ export function App() {
                     onClick={() => updateConfig({ activeProfileId: p.id }, true)}
                     className={`flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition ${
                       isActive
-                        ? "border-cyan-500 bg-cyan-500/10 shadow-sm"
-                        : "border-transparent bg-slate-100/70 hover:bg-slate-200/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/80"
+                        ? "th-profile-active border-cyan-500 bg-cyan-500/10 shadow-sm"
+                        : "th-profile-idle border-transparent bg-slate-100/70 hover:bg-slate-200/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/80"
                     }`}
                   >
                     {p.avatarDataUrl ? (
@@ -835,7 +945,7 @@ export function App() {
                         className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
                       />
                     ) : (
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500/80 to-violet-600/80 text-base font-bold text-white">
+                      <div className="th-btn-primary flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white">
                         {p.name.charAt(0).toUpperCase()}
                       </div>
                     )}
@@ -919,7 +1029,7 @@ export function App() {
           )}
 
           {/* Always-Visible Hero Deck: Transport + Telemetry + VU Meters */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800/80 dark:bg-slate-900/60">
+          <section className="th-card rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800/80 dark:bg-slate-900/60">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 {/* Start / Stop */}
@@ -928,7 +1038,7 @@ export function App() {
                   className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-lg transition ${
                     metrics.running
                       ? "bg-rose-600 shadow-rose-600/25 hover:bg-rose-500"
-                      : "bg-gradient-to-r from-cyan-500 to-violet-600 shadow-cyan-500/25 hover:brightness-110"
+                      : "th-btn-primary shadow-cyan-500/25 hover:brightness-110"
                   }`}
                 >
                   {metrics.running ? (
@@ -947,7 +1057,7 @@ export function App() {
                 {/* Quick Mic Mute (Alt+M) */}
                 <button
                   onClick={toggleMute}
-                  className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                  className={`th-btn-surface flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
                     muted
                       ? "border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-400"
                       : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -962,7 +1072,7 @@ export function App() {
                 </button>
 
                 {/* Passthrough Toggle (Alt+P) */}
-                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium dark:border-slate-800 dark:bg-slate-950/60">
+                <label className="th-btn-surface flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium dark:border-slate-800 dark:bg-slate-950/60">
                   <input
                     type="checkbox"
                     checked={config.passthrough}
@@ -981,7 +1091,7 @@ export function App() {
                 <div className="flex items-center gap-1">
                   <button
                     onClick={toggleRecording}
-                    className={`flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                    className={`th-btn-surface flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                       metrics.recording
                         ? "border-rose-500 bg-rose-500/15 text-rose-500"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -1001,7 +1111,7 @@ export function App() {
                   <button
                     onClick={openRecordingsFolder}
                     title={t("openRecordings")}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                    className="th-btn-surface rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
                   >
                     <FolderOpen className="h-4 w-4" />
                   </button>
@@ -1021,8 +1131,8 @@ export function App() {
 
             {/* BUF / RES / RTF / E2E Telemetry Cards with ? Tooltips */}
             <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
-                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="th-subcard rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <span>{t("metricBuf")}</span>
                   <HelpTooltip text={t("helpBuf")} />
                 </div>
@@ -1031,8 +1141,8 @@ export function App() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
-                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="th-subcard rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <span>{t("metricRes")}</span>
                   <HelpTooltip text={t("helpRes")} />
                 </div>
@@ -1045,14 +1155,14 @@ export function App() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="th-subcard rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {t("metricRtf")}
                     <HelpTooltip text={t("helpRtf")} />
                   </span>
                   {metrics.running && metrics.aiActive && (
-                    <span className="font-mono text-[10px] text-slate-400">
+                    <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
                       {Math.round(metrics.rtf * 100)}%
                     </span>
                   )}
@@ -1078,9 +1188,9 @@ export function App() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+              <div className="th-subcard rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {t("metricE2e")}
                     <HelpTooltip text={t("helpE2e")} />
                   </span>
@@ -1132,13 +1242,13 @@ export function App() {
           </section>
 
           {/* Clean 3-Tab Switcher */}
-          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800/80 dark:bg-slate-900/60">
+          <div className="th-card grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800/80 dark:bg-slate-900/60">
             <button
               onClick={() => setActiveTab("voice")}
               className={`flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-bold transition ${
                 activeTab === "voice"
-                  ? "bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"
+                  ? "th-btn-primary text-white shadow-sm"
+                  : "th-btn-surface text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
@@ -1149,8 +1259,8 @@ export function App() {
               onClick={() => setActiveTab("filter")}
               className={`flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-bold transition ${
                 activeTab === "filter"
-                  ? "bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"
+                  ? "th-btn-primary text-white shadow-sm"
+                  : "th-btn-surface text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -1161,8 +1271,8 @@ export function App() {
               onClick={() => setActiveTab("engine")}
               className={`flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-bold transition ${
                 activeTab === "engine"
-                  ? "bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"
+                  ? "th-btn-primary text-white shadow-sm"
+                  : "th-btn-surface text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"
               }`}
             >
               <Gauge className="h-3.5 w-3.5" />
@@ -1172,7 +1282,7 @@ export function App() {
 
           {/* TAB 1: Voice & Model */}
           {activeTab === "voice" && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800/80 dark:bg-slate-900/60">
+            <section className="th-card rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800/80 dark:bg-slate-900/60">
               {!activeProfile ? (
                 <div className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                   {t("selectProfileHint")}
@@ -1263,7 +1373,7 @@ export function App() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <button
                       onClick={() => handleUploadModel(activeProfile.id)}
-                      className="flex items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-left transition hover:border-cyan-500 hover:bg-cyan-500/5 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-cyan-500"
+                      className="th-subcard flex items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-left transition hover:border-cyan-500 hover:bg-cyan-500/5 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-cyan-500"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -1278,7 +1388,7 @@ export function App() {
 
                     <button
                       onClick={() => handleUploadIndex(activeProfile.id)}
-                      className="flex items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-left transition hover:border-violet-500 hover:bg-violet-500/5 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-violet-500"
+                      className="th-subcard flex items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-left transition hover:border-violet-500 hover:bg-violet-500/5 dark:border-slate-700 dark:bg-slate-950/50 dark:hover:border-violet-500"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -1447,14 +1557,14 @@ export function App() {
 
           {/* TAB 2: Mic Noise Filter & Volume Mixer */}
           {activeTab === "filter" && (
-            <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800/80 dark:bg-slate-900/60">
+            <section className="th-card space-y-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800/80 dark:bg-slate-900/60">
               {/* Pre-AI Microphone Noise Filter */}
               <div className="space-y-4">
                 <h2 className="text-sm font-semibold">{t("noiseFilterTitle")}</h2>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {/* RNNoise Card */}
-                  <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+                  <div className="th-subcard space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
                     <div className="flex items-center justify-between">
                       <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
                         <input
@@ -1512,7 +1622,7 @@ export function App() {
                   </div>
 
                   {/* Noise Gate + High-Pass + Soft Limiter Card */}
-                  <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+                  <div className="th-subcard space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
                     <div>
                       <div className="mb-1 flex items-center justify-between text-xs">
                         <span className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
@@ -1706,14 +1816,14 @@ export function App() {
 
           {/* TAB 3: Audio Devices & Engine Latency/Quality Tuning */}
           {activeTab === "engine" && (
-            <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800/80 dark:bg-slate-900/60">
+            <section className="th-card space-y-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800/80 dark:bg-slate-900/60">
               {/* Audio Devices */}
               <div>
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-semibold">{t("audioRouting")}</h2>
                   <button
                     onClick={refreshAudioDevices}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+                    className="th-btn-surface flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     {t("refreshDevices")}
